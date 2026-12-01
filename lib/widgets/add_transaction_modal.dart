@@ -1,3 +1,4 @@
+import '../utils/capitalize_first_formatter.dart';
 import 'package:flutter/material.dart';
 import '../services/appearance_service.dart';
 import 'package:intl/intl.dart';
@@ -589,6 +590,8 @@ class _AddTransactionModalState extends State<AddTransactionModal> {
         TextField(
           controller: notesController,
           maxLines: 3,
+          textCapitalization: TextCapitalization.sentences,
+          inputFormatters: [CapitalizeFirstFormatter()],
           style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: appColor(0xFF4F4F56)),
           decoration: InputDecoration(
             hintText: 'Add notes...',

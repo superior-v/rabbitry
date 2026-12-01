@@ -1,3 +1,4 @@
+import '../../utils/capitalize_first_formatter.dart';
 import 'dart:convert';
 import '../../services/appearance_service.dart';
 import 'package:flutter/material.dart';
@@ -302,9 +303,12 @@ class _HealthRecordModalState extends State<HealthRecordModal> {
     Function(String)? onChanged,
     String? Function(String?)? validator,
     Color textColor = const AppColor(0xFF3A3A3C),
+    bool capitalizeFirst = false,
   }) {
     return TextFormField(
       controller: controller,
+      textCapitalization: capitalizeFirst ? TextCapitalization.sentences : TextCapitalization.none,
+      inputFormatters: capitalizeFirst ? [CapitalizeFirstFormatter()] : null,
       keyboardType: keyboardType,
       maxLines: maxLines,
       onChanged: onChanged,
@@ -609,6 +613,7 @@ class _HealthRecordModalState extends State<HealthRecordModal> {
                             label: 'Notes',
                             controller: _notesController,
                             maxLines: 2,
+                            capitalizeFirst: true,
                           ),
                           const SizedBox(height: 12),
 

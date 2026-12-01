@@ -1284,9 +1284,22 @@ class DatabaseService {
 
     for (final doe in does) {
       // If doe is already bred / pregnant (has upcoming dueDate or pregnant/palpateDue status or recent breedDate), she is NOT open!
+      // A breeding only counts as "current" if no litter has been born from it
+      // yet. Once that litter is logged (even if it died), she is open again.
+      DateTime? lastLitterDate;
+      for (final l in litters) {
+        if (l.doeId != doe.id) continue;
+        final d = l.kindleDate ?? l.dob;
+        if (lastLitterDate == null || d.isAfter(lastLitterDate)) lastLitterDate = d;
+      }
+      final bool bredSinceLastLitter = doe.lastBreedDate != null &&
+          (lastLitterDate == null || doe.lastBreedDate!.isAfter(lastLitterDate));
+
       final dueDate = doe.dueDate;
-      final isUpcomingDue = dueDate != null && !today.isAfter(DateTime(dueDate.year, dueDate.month, dueDate.day).add(const Duration(days: 5)));
-      final isRecentlyBred = doe.lastBreedDate != null && today.difference(doe.lastBreedDate!).inDays <= 38;
+      final isUpcomingDue = dueDate != null &&
+          (doe.lastBreedDate == null || bredSinceLastLitter) &&
+          !today.isAfter(DateTime(dueDate.year, dueDate.month, dueDate.day).add(const Duration(days: 5)));
+      final isRecentlyBred = bredSinceLastLitter && today.difference(doe.lastBreedDate!).inDays <= 38;
       if (doe.status == RabbitStatus.pregnant ||
           doe.status == RabbitStatus.palpateDue ||
           isRecentlyBred ||
@@ -5365,6 +5378,11 @@ class DatabaseService {
       await db
           .execute('ALTER TABLE scheduled_tasks ADD COLUMN completedAt TEXT');
     } catch (_) {}
+    // Day of the month the task was first set for (keeps month-end tasks from drifting)
+    try {
+      await db
+          .execute('ALTER TABLE scheduled_tasks ADD COLUMN anchorDay INTEGER');
+    } catch (_) {}
   }
 
   /// Cleanup tasks completed before today:
@@ -5395,14 +5413,15 @@ class DatabaseService {
         // Recurring task → advance due date past today, clear completedAt
         final currentDue =
             DateTime.tryParse(task['dueDate']?.toString() ?? '') ?? now;
-        DateTime nextDue = _calculateNextRecurringDate(frequency, currentDue);
+        final int anchorDay = (task['anchorDay'] as int?) ?? currentDue.day;
+        DateTime nextDue = _calculateNextRecurringDate(frequency, currentDue, anchorDay: anchorDay);
         // Keep advancing until nextDue is today or later
         while (nextDue.isBefore(DateTime(now.year, now.month, now.day))) {
-          nextDue = _calculateNextRecurringDate(frequency, nextDue);
+          nextDue = _calculateNextRecurringDate(frequency, nextDue, anchorDay: anchorDay);
         }
         await db.update(
           'scheduled_tasks',
-          {'dueDate': nextDue.toIso8601String(), 'completedAt': null},
+          {'dueDate': nextDue.toIso8601String(), 'completedAt': null, 'anchorDay': anchorDay},
           where: 'id = ?',
           whereArgs: [id],
         );
@@ -5423,7 +5442,18 @@ class DatabaseService {
     }
   }
 
-  DateTime _calculateNextRecurringDate(String frequency, DateTime from) {
+  DateTime _calculateNextRecurringDate(String frequency, DateTime from, {int? anchorDay}) {
+    // Adds months without spilling into the following month: a task set for
+    // the 31st lands on the last day of shorter months (Feb 28/29, Apr 30...)
+    // and returns to the 31st when the month has one.
+    DateTime addMonths(int months) {
+      final int wantedDay = anchorDay ?? from.day;
+      final first = DateTime(from.year, from.month + months, 1);
+      final int lastDay = DateTime(first.year, first.month + 1, 0).day;
+      return DateTime(first.year, first.month, wantedDay > lastDay ? lastDay : wantedDay,
+          from.hour, from.minute);
+    }
+
     switch (frequency) {
       case 'Daily':
         return from.add(const Duration(days: 1));
@@ -5436,23 +5466,23 @@ class DatabaseService {
         return from.add(const Duration(days: 14));
       case 'Monthly':
       case 'Monthly Starting':
-        return DateTime(from.year, from.month + 1, from.day);
+        return addMonths(1);
       case '2 Months starting':
-        return DateTime(from.year, from.month + 2, from.day);
+        return addMonths(2);
       case '3 Months starting':
       case 'Quarterly':
-        return DateTime(from.year, from.month + 3, from.day);
+        return addMonths(3);
       case '4 Months starting':
-        return DateTime(from.year, from.month + 4, from.day);
+        return addMonths(4);
       case '6 Months starting':
       case 'Semi-Annually':
       case 'Semi Annually starting':
       case 'Semi-Annual':
-        return DateTime(from.year, from.month + 6, from.day);
+        return addMonths(6);
       case 'Annually':
       case 'Annual':
       case 'Yearly':
-        return DateTime(from.year + 1, from.month, from.day);
+        return addMonths(12);
       default:
         return from.add(const Duration(days: 7));
     }

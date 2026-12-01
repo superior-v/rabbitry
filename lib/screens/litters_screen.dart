@@ -193,7 +193,8 @@ class LittersScreenState extends State<LittersScreen> {
     final current = Set<String>.from(_litterMedChecks[litterId] ?? const <String>{});
     final dates = Map<String, DateTime>.from(
         _litterMedCheckDates[litterId] ?? const <String, DateTime>{});
-    if (current.contains(medKey)) {
+    final bool unticking = current.contains(medKey);
+    if (unticking) {
       current.remove(medKey);
       dates.remove(medKey);
     } else {
@@ -210,6 +211,34 @@ class LittersScreenState extends State<LittersScreen> {
       'litter_med_check_dates_$litterId',
       dates.entries.map((e) => '${e.key}|${e.value.toIso8601String()}').toList(),
     );
+
+    // Unticking Deworming / Coccidiosis / Mites removes it from EVERY kit in
+    // the litter, including one recorded by hand through Record Health.
+    if (unticking) {
+      final String condition = medKey.split('_').first.toLowerCase();
+      if (condition == 'deworming' || condition == 'coccidiosis' || condition == 'mites') {
+        final idx = litters.indexWhere((l) => l.id == litterId);
+        if (idx != -1) {
+          final litter = litters[idx];
+          bool changed = false;
+          final newKits = litter.kits.map((k) {
+            final parts = (k.details ?? '')
+                .split('•')
+                .map((p) => p.trim())
+                .where((p) => p.isNotEmpty)
+                .toList();
+            final kept = parts.where((p) => !p.toLowerCase().startsWith(condition)).toList();
+            if (kept.length == parts.length) return k;
+            changed = true;
+            return k.copyWith(details: kept.isEmpty ? null : kept.join(' • '));
+          }).toList();
+          if (changed) {
+            await _db.updateLitter(litter.copyWith(kits: newKits));
+            await _refreshLitters();
+          }
+        }
+      }
+    }
   }
 
   Future<void> _refreshLitters() async {
@@ -1323,9 +1352,22 @@ class LittersScreenState extends State<LittersScreen> {
         .split('•')
         .map((p) => p.trim())
         .where((p) {
+          final lower = p.toLowerCase();
+          if (lower.startsWith('peanut') || lower.startsWith('deceased') ||
+              lower.startsWith('sold') || lower.startsWith('fostered')) {
+            return false;
+          }
           final i = p.indexOf(':');
-          if (i <= 0) return false;
-          return !_nonHealthPrefixes.contains(p.substring(0, i).trim().toLowerCase());
+          if (i > 0) {
+            return !_nonHealthPrefixes.contains(p.substring(0, i).trim().toLowerCase());
+          }
+          // "Deworming (Nov 26, 2026)" - condition saved without a treatment
+          if (RegExp(r'\(.*\d{4}\)$').hasMatch(p)) return true;
+          const conditions = [
+            'deworming', 'nest box eye', 'vaccination', 'grooming', 'bloat', 'diarrhea',
+            'nasal discharge', 'gi statis', 'teeth grinding', 'mites', 'coccidiosis',
+          ];
+          return conditions.contains(lower);
         })
         .toList();
   }
@@ -1336,7 +1378,7 @@ class LittersScreenState extends State<LittersScreen> {
         .map((p) => p.trim())
         .where((p) => p.isNotEmpty)
         .toList();
-    parts.remove(part);
+    parts.removeWhere((p) => p == part); // also clears accidental duplicates
     return parts.join(' • ');
   }
 
@@ -1773,7 +1815,8 @@ class LittersScreenState extends State<LittersScreen> {
 
           // 2. Info Section (Bred/Cage/Stethoscope, 3 dots, Litter ID expander)
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            clipBehavior: Clip.antiAlias,
             decoration: BoxDecoration(
               color: kNeutral200,
               borderRadius: BorderRadius.circular(12),
@@ -1782,7 +1825,9 @@ class LittersScreenState extends State<LittersScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                IntrinsicHeight(
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  child: IntrinsicHeight(
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -1913,6 +1958,7 @@ class LittersScreenState extends State<LittersScreen> {
                     ],
                   ),
                 ),
+                ),
                 if (isExpanded) ...[
                   const Divider(height: 20),
                   if (!isMissedLitter) ...[
@@ -1929,7 +1975,10 @@ class LittersScreenState extends State<LittersScreen> {
                           .toList(),
                     const SizedBox(height: 8),
                   ],
-                  _buildLitterNotesBox(litter),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    child: _buildLitterNotesBox(litter),
+                  ),
                 ],
               ],
             ),
@@ -2617,7 +2666,7 @@ class LittersScreenState extends State<LittersScreen> {
         decoration: BoxDecoration(
           border: Border(bottom: BorderSide(color: kNeutral200)),
           // Alternate rows: white / light grey
-          color: index.isOdd ? appSurface(0xFFF4F4F7) : kAppCardWhite,
+          color: index.isOdd ? appSurface(0xFFF4F4F7) : appSurface(0xFFFFFFFF),
         ),
         child: Row(
           // Kit tag lines up with the kit name (first line), not the middle

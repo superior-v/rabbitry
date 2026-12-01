@@ -1,3 +1,4 @@
+import '../utils/capitalize_first_formatter.dart';
 import '../widgets/purple_dialog.dart';
 import '../services/appearance_service.dart';
 import 'package:flutter/material.dart';
@@ -2746,6 +2747,8 @@ class _AddRabbitScreenState extends State<AddRabbitScreen> {
         TextFormField(
           controller: _notesController,
           maxLines: 3,
+          textCapitalization: TextCapitalization.sentences,
+          inputFormatters: [CapitalizeFirstFormatter()],
           style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: appColor(0xFF4F4F56)),
           decoration: InputDecoration(
             isDense: true,

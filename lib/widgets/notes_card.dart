@@ -89,8 +89,9 @@ class _NotesCardState extends State<NotesCard> {
                     color: appColor(0xFF374151),
                     height: 1.6,
                   ),
-                  decoration: const InputDecoration(
-                    hintText: 'Add notes here...',
+                  decoration: InputDecoration(
+                    hintText: 'Add notes here',
+                    hintStyle: TextStyle(color: appColor(0xFFC7C7CC), fontWeight: FontWeight.w400),
                     border: InputBorder.none,
                   ),
                 ),

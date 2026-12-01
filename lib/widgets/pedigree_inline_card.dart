@@ -556,7 +556,12 @@ class _PedigreeInlineCardState extends State<PedigreeInlineCard> {
       if (!mounted) return;
       setState(() => _isLoading = true);
       
-      final tree = await _db.buildPedigreeTree(widget.rabbit.id, maxGenerations: selectedGenerations, initialRabbit: widget.rabbit);
+      // Always read the rabbit fresh from the database: the copy held by this
+      // widget does not know about a Sire/Dam that was just entered.
+      final Rabbit base = await _db.getRabbit(widget.rabbit.id) ?? widget.rabbit;
+      widget.rabbit.sireId = base.sireId;
+      widget.rabbit.damId = base.damId;
+      final tree = await _db.buildPedigreeTree(base.id, maxGenerations: selectedGenerations, initialRabbit: base);
       
       Rabbit? sire, dam, ss, sd, ds, dd;
       Rabbit? sss, ssd, sds, sdd, dss, dsd, dds, ddd;
@@ -1339,6 +1344,79 @@ class _PedigreeEntryModalState extends State<PedigreeEntryModal> with SingleTick
   final _nameFocus = FocusNode();
   bool _prefixIsSuggestion = false;
 
+  // Autofill from an earlier entry with exactly the same Prefix + Name
+  List<Rabbit>? _knownRabbits;
+  String _autofilledKey = '';
+  Rabbit? _autofillSource;
+
+  Future<void> _tryAutofillFromPreviousEntry() async {
+    if (widget.currentRabbit != null) return; // editing an existing entry
+    final prefix = _prefixController.text.trim().toUpperCase();
+    final name = _nameController.text.trim().toLowerCase();
+    if (prefix.isEmpty || name.isEmpty) return;
+    final key = '$prefix|$name';
+    if (key == _autofilledKey) return;
+
+    if (_knownRabbits == null) {
+      final all = <Rabbit>[];
+      try {
+        all.addAll(await widget.db.getRabbitsByType(RabbitType.pedigree));
+        all.addAll(await widget.db.getAllRabbits());
+        all.addAll(await widget.db.getArchivedRabbits());
+      } catch (_) {}
+      _knownRabbits = all;
+    }
+    if (!mounted) return;
+    // typed text may have changed while loading
+    if (_prefixController.text.trim().toUpperCase() != prefix ||
+        _nameController.text.trim().toLowerCase() != name) {
+      return;
+    }
+
+    Rabbit? match;
+    for (final r in _knownRabbits!) {
+      if ((r.breederPrefix ?? '').trim().toUpperCase() == prefix &&
+          r.name.trim().toLowerCase() == name) {
+        match = r;
+        break;
+      }
+    }
+    if (match == null) return;
+    final r = match;
+    _autofilledKey = key;
+    setState(() {
+      _autofillSource = r;
+      if (r.breed.trim().isNotEmpty) _breedController.text = r.breed;
+      _colorController.text = r.color ?? '';
+      _lbsController.clear();
+      _ozController.clear();
+      if (r.weight != null && r.weight! > 0) {
+        final totalOz = (r.weight! * 16.0).round();
+        final lbs = totalOz ~/ 16;
+        final oz = totalOz % 16;
+        if (lbs > 0) _lbsController.text = lbs.toString();
+        if (oz > 0) _ozController.text = oz.toString();
+      }
+      _idController.text =
+          (r.earNumber ?? '').isNotEmpty ? r.earNumber! : '';
+      _dateOfBirth = r.dateOfBirth;
+      _acquiredDate = r.acquiredDate;
+      _legsController.text =
+          (r.grandChampionLegs ?? 0) > 0 ? r.grandChampionLegs.toString() : '';
+      _regController.text = r.registrationNumber ?? '';
+      _gcController.text = r.grandChampionNumber ?? '';
+      _winningsController.text = r.winnings ?? '';
+      _genotypeController.text = r.genetics ?? '';
+      _isBroken = r.broken ?? false;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Details filled in from your earlier entry for ${possessivePrefix(r.breederPrefix)} ${r.name}'),
+        duration: const Duration(milliseconds: 1500),
+      ),
+    );
+  }
+
   void _onNameFocus() {
     if (_nameFocus.hasFocus && _prefixIsSuggestion) {
       setState(() => _prefixIsSuggestion = false); // accepted
@@ -1726,79 +1804,65 @@ class _PedigreeEntryModalState extends State<PedigreeEntryModal> with SingleTick
                         textColor: _prefixIsSuggestion ? appColor(0xFFB5B5BC) : null,
                         onChanged: (_) {
                           if (_prefixIsSuggestion) setState(() => _prefixIsSuggestion = false);
+                          _tryAutofillFromPreviousEntry();
                         },
                       ),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
                       flex: 5,
-                      child: _buildOutlinedField('Name', _nameController, focusNode: _nameFocus),
+                      child: _buildOutlinedField('Name', _nameController, focusNode: _nameFocus, onChanged: (_) => _tryAutofillFromPreviousEntry()),
                     ),
                   ],
                 ),
-                const SizedBox(height: 14),
-
-                // Breed
-                _buildOutlinedField('Breed', _breedController),
-                const SizedBox(height: 14),
+                const SizedBox(height: 12),
 
                 // Color
                 _buildOutlinedField('Color', _colorController),
-                const SizedBox(height: 14),
-
-                // Weight (divided into 2 boxes: Pounds & Ounces with unit suffix on the right)
-                Row(
-                  children: [
-                    Expanded(
-                      child: _buildOutlinedField(
-                        'Pounds',
-                        _lbsController,
-                        suffixText: 'lbs',
-                        isNumber: true,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _buildOutlinedField(
-                        'Ounces',
-                        _ozController,
-                        suffixText: 'oz',
-                        isNumber: true,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 12),
 
                 // Ear # | Date of Birth
                 Row(
                   children: [
                     Expanded(child: _buildOutlinedField('Ear #', _idController)),
-                    const SizedBox(width: 12),
+                    const SizedBox(width: 10),
                     Expanded(child: _buildDatePicker('Date of Birth', _dateOfBirth, (d) => setState(() => _dateOfBirth = d))),
                   ],
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 12),
 
-                // Legs | Reg #
+                // Pounds | Ounces
                 Row(
                   children: [
-                    Expanded(child: _buildOutlinedField('Legs', _legsController, isNumber: true)),
-                    const SizedBox(width: 12),
-                    Expanded(child: _buildOutlinedField('Reg #', _regController)),
+                    Expanded(
+                      child: _buildOutlinedField('Pounds', _lbsController, suffixText: 'lbs', isNumber: true),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _buildOutlinedField('Ounces', _ozController, suffixText: 'oz', isNumber: true),
+                    ),
                   ],
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 12),
 
-                // GC # (own line)
-                _buildOutlinedField('GC #', _gcController),
-                const SizedBox(height: 14),
+                // Legs | Reg # | GC # on one line
+                Row(
+                  children: [
+                    Expanded(flex: 2, child: _buildOutlinedField('Legs', _legsController, isNumber: true)),
+                    const SizedBox(width: 10),
+                    Expanded(flex: 3, child: _buildOutlinedField('Reg #', _regController)),
+                    const SizedBox(width: 10),
+                    Expanded(flex: 3, child: _buildOutlinedField('GC #', _gcController)),
+                  ],
+                ),
+                const SizedBox(height: 12),
 
-                // Winnings (multi-line; Enter moves to the next line)
+                // Winnings (starts as one line, grows when Enter is pressed)
                 _buildOutlinedField(
                   'Winnings',
                   _winningsController,
                   isMultiline: true,
+                  minLines: 1,
                 ),
               ],
             ),
@@ -1882,8 +1946,8 @@ class _PedigreeEntryModalState extends State<PedigreeEntryModal> with SingleTick
       winnings: _winningsController.text.trim().isNotEmpty ? _winningsController.text.trim() : null,
       genetics: _genotypeController.text.isNotEmpty ? _genotypeController.text.trim() : null,
       broken: _isBroken,
-      sireId: existing?.sireId,
-      damId: existing?.damId,
+      sireId: existing?.sireId ?? _autofillSource?.sireId,
+      damId: existing?.damId ?? _autofillSource?.damId,
       breederPrefix: _prefixController.text.trim().isNotEmpty ? _prefixController.text.trim().toUpperCase() : null,
       cage: existing?.cage,
       notes: existing?.notes,
@@ -1915,6 +1979,7 @@ class _PedigreeEntryModalState extends State<PedigreeEntryModal> with SingleTick
     ValueChanged<String>? onChanged,
     Color? textColor,
     Color? suffixColor,
+    int? minLines,
   }) {
     final List<TextInputFormatter>? formatters = isNumber
         ? null
@@ -1934,7 +1999,7 @@ class _PedigreeEntryModalState extends State<PedigreeEntryModal> with SingleTick
           : (isUpperCase ? TextCapitalization.characters : TextCapitalization.words),
       inputFormatters: formatters,
       textInputAction: isMultiline ? TextInputAction.newline : null,
-      minLines: isMultiline ? 2 : 1,
+      minLines: minLines ?? (isMultiline ? 2 : 1),
       maxLines: isMultiline ? 6 : 1,
       style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: textColor ?? appColor(0xFF4F4F56)),
       decoration: InputDecoration(

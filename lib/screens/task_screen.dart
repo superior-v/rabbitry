@@ -1,3 +1,4 @@
+import '../utils/capitalize_first_formatter.dart';
 import 'package:flutter/material.dart';
 import '../services/appearance_service.dart';
 import 'package:flutter/services.dart';
@@ -114,6 +115,10 @@ class TaskScreenState extends State<TaskScreen> {
 
   // Public method called from HomeDashboardScreen when Task tab is tapped
   Future<void> refresh() async {
+    // Move recurring tasks ticked on an earlier day to their next date
+    try {
+      await _db.cleanupCompletedScheduledTasks();
+    } catch (_) {}
     await _loadScheduledTasks();
     await _loadStats();
     await _loadContacts();
@@ -182,17 +187,48 @@ class TaskScreenState extends State<TaskScreen> {
         }
         // 2. Bred / Pregnant Does / Due to Kindle
         // (Evaluated BEFORE nursing because a doe can be bred while still having a nursing litter!)
-        final bool hasRecentBreeding = doe.lastBreedDate != null && (doe.kindleDate == null || doe.lastBreedDate!.isAfter(doe.kindleDate!));
-        final bool hasActiveDueDate = doe.dueDate != null && (doe.kindleDate == null || doe.dueDate!.isAfter(doe.kindleDate!));
+        // Date of her most recent litter (the doe's own kindleDate is cleared
+        // when a birth is logged, so it cannot be used for this).
+        DateTime? lastLitterDate = doe.kindleDate;
+        for (final l in litters) {
+          if (l.doeId != doe.id) continue;
+          final d = l.kindleDate ?? l.dob;
+          if (lastLitterDate == null || d.isAfter(lastLitterDate)) lastLitterDate = d;
+        }
+        // A breeding is only "current" if no litter has been born from it yet.
+        final bool hasRecentBreeding = doe.lastBreedDate != null &&
+            (lastLitterDate == null || doe.lastBreedDate!.isAfter(lastLitterDate));
+        final bool hasActiveDueDate = doe.dueDate != null &&
+            (doe.lastBreedDate == null || hasRecentBreeding) &&
+            (lastLitterDate == null || doe.dueDate!.isAfter(lastLitterDate));
         final bool hasKindleTask = doeTasks.any((t) {
           final type = (t['taskType'] ?? '').toString().toLowerCase();
           final title = (t['title'] ?? '').toString().toLowerCase();
           return type == 'kindle' || type == 'nest_box' || type == 'palpate' || title.contains('kindle') || title.contains('nest box');
         });
 
+        // Litters of this doe that still have live kits in the nest
+        final liveLitters = litters.where((l) {
+          if (l.doeId != doe.id || l.missedLitter == true) return false;
+          final st = l.status.toLowerCase();
+          if (st != 'nursing' && st != 'active') return false;
+          if (l.kits.isNotEmpty) {
+            return l.kits.any((k) {
+              final ks = k.status.toLowerCase().trim();
+              return ks != 'dead' && ks != 'died' && ks != 'deceased' && ks != 'cull' && ks != 'culled' &&
+                  ks != 'sold' && ks != 'butchered' && ks != 'fostered';
+            });
+          }
+          return (l.aliveKits ?? 0) > 0;
+        }).toList();
+
+        // A leftover kindle / nest box task only counts while a breeding is still current
+        final bool kindleTaskIsCurrent =
+            hasKindleTask && (doe.lastBreedDate == null || hasRecentBreeding);
+
         if (doe.status == RabbitStatus.pregnant ||
             doe.status == RabbitStatus.palpateDue ||
-            hasKindleTask ||
+            kindleTaskIsCurrent ||
             hasActiveDueDate ||
             hasRecentBreeding) {
           DateTime expectedKindle;
@@ -224,8 +260,9 @@ class TaskScreenState extends State<TaskScreen> {
           availableDate = effectiveKindle.add(Duration(days: rebreedDays));
         }
         // 3. Nursing Does: rebreedDays after their kindle date from the current breeding
-        else if (doe.status == RabbitStatus.nursing || litters.any((l) => l.doeId == doe.id && (l.status.toLowerCase() == 'nursing' || l.status.toLowerCase() == 'active'))) {
-          final doeLitters = litters.where((l) => l.doeId == doe.id && (l.status.toLowerCase() == 'nursing' || l.status.toLowerCase() == 'active')).toList();
+        // (only when kits are actually alive - a doe whose litter all died is Open = Today)
+        else if (liveLitters.isNotEmpty) {
+          final doeLitters = List.of(liveLitters);
           doeLitters.sort((a, b) {
             final dateA = a.kindleDate ?? a.dob ?? DateTime(2000);
             final dateB = b.kindleDate ?? b.dob ?? DateTime(2000);
@@ -3854,7 +3891,7 @@ class TaskScreenState extends State<TaskScreen> {
                           // Row: Color Preferred & Deposit Paid
                           Row(
                             children: [
-                              Expanded(child: _buildWaitlistField('Color Preferred', colorController)),
+                              Expanded(child: _buildWaitlistField('Color Preferred', colorController, capitalizeFirst: true)),
                               const SizedBox(width: 12),
                               Expanded(
                                 child: _buildWaitlistField(
@@ -3868,7 +3905,7 @@ class TaskScreenState extends State<TaskScreen> {
                           const SizedBox(height: 14),
 
                           // Special Notes (full width)
-                          _buildWaitlistField('Special Notes', notesController, maxLines: 2),
+                          _buildWaitlistField('Special Notes', notesController, maxLines: 2, capitalizeFirst: true),
                           const SizedBox(height: 22),
 
                           // Full-width Add to Waitlist button matching WL3.jpg
@@ -4170,6 +4207,7 @@ class TaskScreenState extends State<TaskScreen> {
     String? hintText,
     int maxLines = 1,
     bool capitalizeWords = false,
+    bool capitalizeFirst = false,
   }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -4187,10 +4225,12 @@ class TaskScreenState extends State<TaskScreen> {
           controller: controller,
           maxLines: maxLines,
           keyboardType: keyboardType,
-          textCapitalization: capitalizeWords ? TextCapitalization.words : TextCapitalization.none,
+          textCapitalization: capitalizeWords
+              ? TextCapitalization.words
+              : (capitalizeFirst ? TextCapitalization.sentences : TextCapitalization.none),
           inputFormatters: capitalizeWords
               ? [...?inputFormatters, _CapitalizeWordsFormatter()]
-              : inputFormatters,
+              : (capitalizeFirst ? [...?inputFormatters, CapitalizeFirstFormatter()] : inputFormatters),
           style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: appColor(0xFF4F4F56)),
           decoration: InputDecoration(
             hintText: hintText,
@@ -5213,11 +5253,13 @@ class TaskScreenState extends State<TaskScreen> {
                       _buildModalOutlinedField(
                         label: 'Name',
                         controller: nameController,
+                        capitalizeFirst: true,
                       ),
                       const SizedBox(height: 16),
                       _buildModalOutlinedField(
                         label: 'Farm Name',
                         controller: farmController,
+                        capitalizeFirst: true,
                       ),
                       const SizedBox(height: 16),
                       _buildModalOutlinedField(
@@ -5237,6 +5279,7 @@ class TaskScreenState extends State<TaskScreen> {
                         label: 'Notes',
                         controller: notesController,
                         maxLines: 3,
+                        capitalizeFirst: true,
                       ),
                       const SizedBox(height: 24),
                       SizedBox(
@@ -5617,12 +5660,16 @@ class TaskScreenState extends State<TaskScreen> {
     TextInputType? keyboardType,
     String? hintText,
     List<TextInputFormatter>? inputFormatters,
+    bool capitalizeFirst = false,
   }) {
     return TextField(
       controller: controller,
       maxLines: maxLines,
       keyboardType: keyboardType,
-      inputFormatters: inputFormatters,
+      textCapitalization: capitalizeFirst ? TextCapitalization.sentences : TextCapitalization.none,
+      inputFormatters: capitalizeFirst
+          ? [...?inputFormatters, CapitalizeFirstFormatter()]
+          : inputFormatters,
       decoration: InputDecoration(
         labelText: label,
         hintText: hintText,

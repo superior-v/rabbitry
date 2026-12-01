@@ -1,3 +1,4 @@
+import '../../utils/capitalize_first_formatter.dart';
 import 'package:flutter/material.dart';
 import '../../services/appearance_service.dart';
 import '../../models/rabbit.dart';
@@ -306,6 +307,7 @@ class _LogBreedingModalState extends State<LogBreedingModal> {
                         _buildOutlinedField(
                           label: 'Breeding Notes',
                           controller: _breedingNotesController,
+                          capitalizeFirst: true,
                           keyboardType: TextInputType.multiline,
                           minLines: 1,
                           maxLines: 4,
@@ -540,9 +542,12 @@ class _LogBreedingModalState extends State<LogBreedingModal> {
     int? minLines,
     TextInputAction? textInputAction,
     Function(String)? onChanged,
+    bool capitalizeFirst = false,
   }) {
     return TextField(
       controller: controller,
+      textCapitalization: capitalizeFirst ? TextCapitalization.sentences : TextCapitalization.none,
+      inputFormatters: capitalizeFirst ? [CapitalizeFirstFormatter()] : null,
       keyboardType: keyboardType,
       maxLines: maxLines,
       minLines: minLines,

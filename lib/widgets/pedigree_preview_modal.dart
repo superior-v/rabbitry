@@ -274,6 +274,15 @@ class PedigreePreviewWidget extends StatelessWidget {
       data.farmSocialLink.trim(),
     ].where((e) => e.isNotEmpty).join('          ');
 
+    final headerLines = [
+      data.farmAddress.trim(),
+      contactLine,
+    ].where((e) => e.isNotEmpty).fold<List<String>>([], (acc, e) {
+      if (!acc.any((x) => x.toLowerCase() == e.toLowerCase())) acc.add(e);
+      return acc;
+    });
+    final double titleTop = headerLines.length >= 2 ? 3.0 : (headerLines.length == 1 ? 9.5 : 15.0);
+
     return Stack(
       children: [
         // Purple header band
@@ -289,7 +298,7 @@ class PedigreePreviewWidget extends StatelessWidget {
         Positioned(
           left: 0,
           right: 0,
-          top: 3.0 * scaleH,
+          top: titleTop * scaleH,
           height: 30.0 * scaleH,
           child: Center(
             child: FittedBox(
@@ -308,40 +317,18 @@ class PedigreePreviewWidget extends StatelessWidget {
           ),
         ),
 
-        // ─── Header: Address, then Email / Website / Social (Settings toggles)
-        if (data.farmAddress.trim().isNotEmpty)
+        // ─── Header lines right under the farm name, centred in the band ───
+        for (var i = 0; i < headerLines.length; i++)
           Positioned(
             left: 30 * scaleW,
             right: 30 * scaleW,
-            top: 32.0 * scaleH,
+            top: (titleTop + 29.0 + i * 14.2) * scaleH,
             height: 13.0 * scaleH,
             child: Center(
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Text(
-                  data.farmAddress.trim(),
-                  style: TextStyle(
-                    fontFamily: 'Myriad Pro',
-                    fontFamilyFallback: const [PedigreeLayout.fontFamilyDetails],
-                    fontSize: 10.0 * scaleW,
-                    color: const Color(0xFFF2F2F3),
-                  ),
-                  maxLines: 1,
-                ),
-              ),
-            ),
-          ),
-        if (contactLine.isNotEmpty)
-          Positioned(
-            left: 30 * scaleW,
-            right: 30 * scaleW,
-            top: 46.2 * scaleH,
-            height: 13.0 * scaleH,
-            child: Center(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  contactLine,
+                  headerLines[i],
                   style: TextStyle(
                     fontFamily: 'Myriad Pro',
                     fontFamilyFallback: const [PedigreeLayout.fontFamilyDetails],
@@ -652,12 +639,12 @@ class PedigreePreviewWidget extends StatelessWidget {
                       fontFamilyFallback: const [PedigreeLayout.fontFamilySignature],
                       fontSize: 16.0 * scaleW,
                       color: Colors.black,
+                      height: 1.0,
                     ),
                     maxLines: 1,
                   ),
                 ),
               if (data.farmPhone.trim().isNotEmpty) ...[
-                SizedBox(height: 4.0 * scaleH),
                 Text(
                   data.farmPhone.trim(),
                   style: TextStyle(
@@ -992,19 +979,19 @@ class PedigreePreviewWidget extends StatelessWidget {
       data.farmSocialLink.trim(),
     ].where((e) => e.isNotEmpty).join('          ');
 
+    final headerLines = [
+      data.farmAddress.trim(),
+      contactLine,
+    ].where((e) => e.isNotEmpty).fold<List<String>>([], (acc, e) {
+      if (!acc.any((x) => x.toLowerCase() == e.toLowerCase())) acc.add(e);
+      return acc;
+    });
+
     final children = <Widget>[
       txt(data.farmName, 16.3, 11.0, 370, 33.2, headGrey,
           family: 'Shakies', fallback: const [PedigreeLayout.fontFamilyTitle]),
-      if (data.farmAddress.trim().isNotEmpty)
-        txt(data.farmAddress.trim(), 19.4, 55.1, 375, 10, headGrey),
-      if (contactLine.isNotEmpty) txt(contactLine, 19.9, 69.3, 375, 10, headGrey),
-      Positioned(
-        left: 19.4 * s,
-        top: 83.0 * s,
-        width: 232.0 * s,
-        height: 1.0 * s,
-        child: Container(color: rule),
-      ),
+      for (var i = 0; i < headerLines.length; i++)
+        txt(headerLines[i], 19.4, 55.1 + i * 14.2, 375, 10, headGrey),
       Positioned(
         left: 52.7 * s,
         top: 121.0 * s,
@@ -1035,24 +1022,21 @@ class PedigreePreviewWidget extends StatelessWidget {
           top: 236.0 * s,
           width: 178.3 * s,
           height: 134.6 * s,
-          child: Container(
-            decoration: ShapeDecoration(
-              shape: const OvalBorder(),
-              color: hasPhoto ? null : Colors.black.withValues(alpha: 0.05),
-            ),
+          child: Center(
             child: hasPhoto
+                // Oval shaped to the photo itself, centred in its space
                 ? ClipOval(
-                    child: Container(
-                      color: const Color(0xFFE6E6E6),
-                      child: Image.file(
-                        File(data.subjectPhotoPath!),
-                        fit: BoxFit.contain,
-                        width: double.infinity,
-                        height: double.infinity,
-                      ),
+                    child: Image.file(
+                      File(data.subjectPhotoPath!),
+                      fit: BoxFit.contain,
                     ),
                   )
-                : const SizedBox(),
+                : Container(
+                    decoration: ShapeDecoration(
+                      shape: const OvalBorder(),
+                      color: Colors.black.withValues(alpha: 0.05),
+                    ),
+                  ),
           ),
         ),
     ];
@@ -1087,7 +1071,7 @@ class PedigreePreviewWidget extends StatelessWidget {
       if (data.ownerName.trim().isNotEmpty)
         txt(data.ownerName.trim(), 20.5, 543.0, 185, 20, lineInk,
             family: 'TheDecember', fallback: const [PedigreeLayout.fontFamilySignature]),
-      if (data.farmPhone.trim().isNotEmpty) txt(data.farmPhone.trim(), 24.1, 578.2, 185, 12, lineInk),
+      if (data.farmPhone.trim().isNotEmpty) txt(data.farmPhone.trim(), 24.1, 567.0, 185, 12, lineInk),
     ]);
 
     return Stack(children: children);

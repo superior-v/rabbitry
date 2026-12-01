@@ -312,6 +312,29 @@ class _LogBirthModalState extends State<LogBirthModal> {
     super.dispose();
   }
 
+  bool _kitIsDead(Map<String, dynamic> k) {
+    final s = (k['status'] ?? '').toString().toLowerCase().trim();
+    return s == 'dead' || s == 'died' || s == 'deceased' || s == 'cull' || s == 'culled';
+  }
+
+  /// Returns a message when the counts don't add up, otherwise null.
+  /// Total kits (alive + already died) can never be more than Kits Born.
+  String? _kitCountProblem(int totalBorn, int aliveBorn) {
+    if (aliveBorn > totalBorn) {
+      return 'Kits Alive ($aliveBorn) cannot be more than Kits Born ($totalBorn)';
+    }
+    final dead = _kitDetails.where(_kitIsDead).length;
+    if (dead > 0 && aliveBorn + dead > totalBorn) {
+      final max = (totalBorn - dead).clamp(0, totalBorn);
+      return '$dead kit${dead == 1 ? ' has' : 's have'} already died, so Kits Alive can be at most $max (Kits Born is $totalBorn)';
+    }
+    final peanuts = int.tryParse(_peanutsProducedController.text) ?? 0;
+    if (peanuts > totalBorn) {
+      return 'Peanuts ($peanuts) cannot be more than Kits Born ($totalBorn)';
+    }
+    return null;
+  }
+
   void _adjustKitDetailsToMatchAliveBorn() {
     final aliveBorn = int.tryParse(_aliveBornController.text) ?? int.tryParse(_totalBornController.text) ?? 0;
     final avgWeight = double.tryParse(_weightAvgController.text) ?? 0.0;
@@ -330,7 +353,9 @@ class _LogBirthModalState extends State<LogBirthModal> {
     final normal = alive.where((k) => !isPeanutKit(k)).toList();
     final peas = alive.where(isPeanutKit).toList();
 
-    final peanutCount = (int.tryParse(_peanutsProducedController.text) ?? 0).clamp(0, aliveBorn);
+    final deadPeanuts = deadKits.where(isPeanutKit).length;
+    final peanutCount =
+        ((int.tryParse(_peanutsProducedController.text) ?? 0) - deadPeanuts).clamp(0, aliveBorn);
     final normalCount = aliveBorn - peanutCount;
 
     final usedIds = deadKits.map((k) => (k['id'] ?? '').toString().toLowerCase()).toSet();
@@ -1093,9 +1118,10 @@ class _LogBirthModalState extends State<LogBirthModal> {
       return;
     }
 
-    if (aliveBorn > totalBorn) {
+    final problem = _kitCountProblem(totalBorn, aliveBorn);
+    if (problem != null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Alive kits cannot exceed total born'), backgroundColor: Colors.red),
+        SnackBar(content: Text(problem), backgroundColor: Colors.red),
       );
       return;
     }
@@ -1121,6 +1147,16 @@ class _LogBirthModalState extends State<LogBirthModal> {
   Future<void> _saveBirth() async {
     final totalBorn = _isMissedLitter ? 0 : (int.tryParse(_totalBornController.text) ?? 0);
     final aliveBorn = _isMissedLitter ? 0 : (int.tryParse(_aliveBornController.text) ?? 0);
+
+    if (!_isMissedLitter) {
+      final problem = _kitCountProblem(totalBorn, aliveBorn);
+      if (problem != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(problem), backgroundColor: Colors.red),
+        );
+        return;
+      }
+    }
 
     setState(() => _isSaving = true);
 

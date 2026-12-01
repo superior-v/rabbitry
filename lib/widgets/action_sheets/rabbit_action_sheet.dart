@@ -147,10 +147,11 @@ class RabbitActionSheet extends StatelessWidget {
                           // 1. Breeding actions: NONE for Resting / Archived
                           if (rabbit.status != RabbitStatus.resting && rabbit.status != RabbitStatus.archived) ...[
                             if (rabbit.status == RabbitStatus.pregnant || rabbit.status == RabbitStatus.palpateDue) ...[
-                              _buildOption(
-                                'Log Palpation',
-                                () => _showConfirmPregnancyModal(context),
-                              ),
+                              if (SettingsService.instance.palpationEnabled)
+                                _buildOption(
+                                  'Log Palpation',
+                                  () => _showConfirmPregnancyModal(context),
+                                ),
                               _buildOption(
                                 'Log Birth',
                                 () => _showLogBirthModal(context),

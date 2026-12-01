@@ -1,3 +1,4 @@
+import 'purple_dialog.dart';
 import 'package:flutter/material.dart';
 import '../services/appearance_service.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
@@ -533,38 +534,22 @@ class _TasksCardState extends State<TasksCard> {
     final result = await showDialog<double?>(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          title: Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: appSurface(0xFF8B5CF6).withOpacity(0.1),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(Icons.check_circle_outline, color: appColor(0xFF8B5CF6), size: 20),
-              ),
-              const SizedBox(width: 12),
-              const Expanded(
-                child: Text(
-                  'Task Complete',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-                ),
-              ),
-            ],
-          ),
-          content: Column(
+        builder: (context, setDialogState) => BrightPurpleDialog(
+          title: 'Task Complete',
+          textAlign: TextAlign.start,
+          onCancel: () => Navigator.pop(ctx, null),
+          contentWidget: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
                 taskTitle,
-                style: TextStyle(fontSize: 14, color: appColor(0xFF787774)),
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: appColor(0xFF3A3A3C)),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 10),
               CheckboxListTile(
                 value: shouldAddCost,
+                activeColor: appSurface(0xFF9E5EB4),
                 onChanged: (val) {
                   setDialogState(() {
                     shouldAddCost = val ?? false;
@@ -593,8 +578,10 @@ class _TasksCardState extends State<TasksCard> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx, null),
-              child: const Text('Cancel'),
+              style: TextButton.styleFrom(foregroundColor: appColor(0xFF787774)),
+              child: const Text('Cancel', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
             ),
+            const SizedBox(width: 6),
             ElevatedButton(
               onPressed: () {
                 if (shouldAddCost) {
@@ -605,11 +592,12 @@ class _TasksCardState extends State<TasksCard> {
                 }
               },
               style: ElevatedButton.styleFrom(
-                backgroundColor: appSurface(0xFF8B5CF6),
-                foregroundColor: Colors.white,
+                backgroundColor: appSurface(0xFFE6BEFE),
+                foregroundColor: appColor(0xFF4A3E6D),
+                elevation: 0,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
               ),
-              child: const Text('Done'),
+              child: const Text('Done', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
             ),
           ],
         ),

@@ -1,3 +1,4 @@
+import '../utils/capitalize_first_formatter.dart';
 import 'package:flutter/material.dart';
 import '../services/appearance_service.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
@@ -774,6 +775,8 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
         const SizedBox(height: 4),
         TextFormField(
           controller: _descriptionController,
+          textCapitalization: TextCapitalization.sentences,
+          inputFormatters: [CapitalizeFirstFormatter()],
           decoration: InputDecoration(
             filled: true,
             fillColor: kAppCardWhite,
@@ -812,6 +815,8 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
         const SizedBox(height: 4),
         TextFormField(
           controller: _notesController,
+          textCapitalization: TextCapitalization.sentences,
+          inputFormatters: [CapitalizeFirstFormatter()],
           maxLines: 2,
           decoration: InputDecoration(
             filled: true,

@@ -175,6 +175,26 @@ class PedigreePdfService {
           data.farmWebsite.trim(),
           data.farmSocialLink.trim(),
         ].where((e) => e.isNotEmpty).join('          ');
+        // Size of the photo oval: as large as fits, keeping the photo's shape
+        double photoW = 178.3, photoH = 134.6;
+        if (subjectPhoto != null && (subjectPhoto.width ?? 0) > 0 && (subjectPhoto.height ?? 0) > 0) {
+          final ratio = subjectPhoto.width! / subjectPhoto.height!;
+          if (ratio < 178.3 / 134.6) {
+            photoH = 134.6;
+            photoW = 134.6 * ratio;
+          } else {
+            photoW = 178.3;
+            photoH = 178.3 / ratio;
+          }
+        }
+        // Header lines directly under the farm name (no gap, no duplicates)
+        final headerLines = [
+          data.farmAddress.trim(),
+          contactLine,
+        ].where((e) => e.isNotEmpty).fold<List<String>>([], (acc, e) {
+          if (!acc.any((x) => x.toLowerCase() == e.toLowerCase())) acc.add(e);
+          return acc;
+        });
         final widgets = <pw.Widget>[
           pw.Positioned.fill(child: pw.Container(color: PdfColors.white)),
 
@@ -182,15 +202,8 @@ class PedigreePdfService {
           txt(data.farmName, 16.3, 11.0, 370, 33.2, headGrey, font: fontTitle),
           // Address, then Email / Website / Social (as per Settings toggles).
           // Scaled down to fit so long text never runs into the cards.
-          if (data.farmAddress.trim().isNotEmpty)
-            txt(data.farmAddress.trim(), 19.4, 55.1, 375, 10, headGrey),
-          if (contactLine.isNotEmpty)
-            txt(contactLine, 19.9, 69.3, 375, 10, headGrey),
-          pw.Positioned(
-            left: 19.4,
-            top: 83.0,
-            child: pw.Container(width: 232.0, height: 1.0, color: grey),
-          ),
+          for (var i = 0; i < headerLines.length; i++)
+            txt(headerLines[i], 19.4, 55.1 + i * 14.2, 375, 10, headGrey),
 
           // Logo
           pw.Positioned(
@@ -223,28 +236,32 @@ class PedigreePdfService {
           if (data.subjectGenotype.isNotEmpty)
             txt('Genotype: ${data.subjectGenotype}', 24.2, 441.0, 175, 11, lineInk),
 
-          // Photo ellipse
+          // Photo: oval shaped to the photo itself, centred in its space
           if (SettingsService.instance.pedigreeShowPhoto)
             pw.Positioned(
               left: 216.3,
               top: 236.0,
-              child: pw.Container(
+              child: pw.SizedBox(
                 width: 178.3,
                 height: 134.6,
-                decoration: pw.BoxDecoration(
-                  borderRadius: pw.BorderRadius.all(pw.Radius.elliptical(89.15, 67.3)),
-                  color: subjectPhoto == null ? const PdfColor(0.92, 0.92, 0.92) : null,
-                ),
-                child: subjectPhoto != null
-                    ? pw.ClipOval(
-                        child: pw.Container(
-                          color: const PdfColor(0.90, 0.90, 0.90),
-                          width: double.infinity,
-                          height: double.infinity,
-                          child: pw.Image(subjectPhoto, fit: pw.BoxFit.contain),
+                child: pw.Center(
+                  child: subjectPhoto == null
+                      ? pw.Container(
+                          width: 178.3,
+                          height: 134.6,
+                          decoration: pw.BoxDecoration(
+                            borderRadius: pw.BorderRadius.all(pw.Radius.elliptical(89.15, 67.3)),
+                            color: const PdfColor(0.92, 0.92, 0.92),
+                          ),
+                        )
+                      : pw.SizedBox(
+                          width: photoW,
+                          height: photoH,
+                          child: pw.ClipOval(
+                            child: pw.Image(subjectPhoto, fit: pw.BoxFit.cover),
+                          ),
                         ),
-                      )
-                    : pw.SizedBox(),
+                ),
               ),
             ),
         ];
@@ -281,7 +298,7 @@ class PedigreePdfService {
           if (data.ownerName.trim().isNotEmpty)
             txt(data.ownerName.trim(), 20.5, 543.0, 185, 20, lineInk, font: fontSignature),
           if (data.farmPhone.trim().isNotEmpty)
-            txt(data.farmPhone.trim(), 24.1, 578.2, 185, 12, lineInk),
+            txt(data.farmPhone.trim(), 24.1, 567.0, 185, 12, lineInk),
         ]);
 
         return pw.Stack(children: widgets);
@@ -303,6 +320,15 @@ class PedigreePdfService {
       data.farmWebsite.trim(),
       data.farmSocialLink.trim(),
     ].where((e) => e.isNotEmpty).join('          ');
+final headerLines = [
+      data.farmAddress.trim(),
+      contactLine,
+    ].where((e) => e.isNotEmpty).fold<List<String>>([], (acc, e) {
+      if (!acc.any((x) => x.toLowerCase() == e.toLowerCase())) acc.add(e);
+      return acc;
+    });
+    // Farm name + its lines are centred together in the purple band (60pt tall)
+    final double titleTop = headerLines.length >= 2 ? 3.0 : (headerLines.length == 1 ? 9.5 : 15.0);
     return pw.Page(
       pageFormat: PdfPageFormat.letter.portrait,
       margin: pw.EdgeInsets.zero,
@@ -339,7 +365,7 @@ class PedigreePdfService {
             pw.Positioned(
               left: 0,
               right: 0,
-              top: 3.0,
+              top: titleTop,
               child: pw.SizedBox(
                 height: 30.0,
                 child: pw.Center(
@@ -356,35 +382,18 @@ class PedigreePdfService {
               ),
             ),
 
-            // ─── Header: Address, then Email / Website / Social (Settings toggles)
-            if (data.farmAddress.trim().isNotEmpty)
+            // ─── Header lines right under the farm name, centred in the band ───
+            for (var i = 0; i < headerLines.length; i++)
               pw.Positioned(
                 left: 30,
                 right: 30,
-                top: 32.0,
+                top: titleTop + 29.0 + i * 14.2,
                 child: pw.SizedBox(
                   height: 13.0,
                   child: pw.FittedBox(
                     fit: pw.BoxFit.scaleDown,
                     child: pw.Text(
-                      data.farmAddress.trim(),
-                      style: pw.TextStyle(font: fontRegular, fontSize: 10.0, color: const PdfColor(0.95, 0.95, 0.95)),
-                      maxLines: 1,
-                    ),
-                  ),
-                ),
-              ),
-            if (contactLine.isNotEmpty)
-              pw.Positioned(
-                left: 30,
-                right: 30,
-                top: 46.2,
-                child: pw.SizedBox(
-                  height: 13.0,
-                  child: pw.FittedBox(
-                    fit: pw.BoxFit.scaleDown,
-                    child: pw.Text(
-                      contactLine,
+                      headerLines[i],
                       style: pw.TextStyle(font: fontRegular, fontSize: 10.0, color: const PdfColor(0.95, 0.95, 0.95)),
                       maxLines: 1,
                     ),
@@ -692,11 +701,11 @@ class PedigreePdfService {
                         alignment: pw.Alignment.centerLeft,
                         child: pw.Text(
                           data.ownerName.trim(),
-                          style: pw.TextStyle(font: fontSignature, fontSize: 16.0, color: PdfColors.black),
+                          style: pw.TextStyle(font: fontSignature, fontSize: 16.0, color: PdfColors.black, height: 0.9),
                         ),
                       ),
                     if (data.farmPhone.trim().isNotEmpty) ...[
-                      pw.SizedBox(height: 4.0),
+                      pw.SizedBox(height: 0.0),
                       pw.Text(
                         data.farmPhone.trim(),
                         style: pw.TextStyle(font: fontRegular, fontSize: 10.0, color: PdfColors.black),

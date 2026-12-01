@@ -545,39 +545,24 @@ class _LitterHistoryCardState extends State<LitterHistoryCard> {
         decoration: BoxDecoration(
           border: Border(bottom: BorderSide(color: appSurface(0xFFF2F2F7))),
           // Alternate rows: white / light grey
-          color: index.isOdd ? appSurface(0xFFF4F4F7) : kAppCardWhite,
+          color: index.isOdd ? appSurface(0xFFF4F4F7) : appSurface(0xFFFFFFFF),
         ),
         child: Row(
           // Kit tag lines up with the kit name (first line), not the middle
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Index Pill (Purple matching Nursery)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 6),
-              height: 20,
-              constraints: const BoxConstraints(minWidth: 40),
-              decoration: BoxDecoration(
-                color: isFosteredIn
-                    ? appSurface(0xFF3A3A3C)
-                    : (isOutcome ? appSurface(0xFFF2F2F7) : appSurface(0xFFF5F1FC)),
-                borderRadius: BorderRadius.circular(6),
-                border: Border.all(
+            // Plain kit tag (no box), same as Nursery
+            SizedBox(
+              width: 34,
+              child: Text(
+                displayKitId,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
                   color: isFosteredIn
-                      ? appSurface(0xFF55555A)
-                      : (isOutcome ? appColor(0xFFE5E5EA) : appSurface(0xFFE8DFFA)),
-                ),
-              ),
-              child: Center(
-                child: Text(
-                  displayKitId,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w800,
-                    color: isFosteredIn
-                        ? appColor(0xFFE2BFFB)
-                        : (isOutcome ? appColor(0xFF8E8E93) : appColor(0xFF5A4880)),
-                    letterSpacing: 0.2,
-                  ),
+                      ? appColor(0xFF7B6BA0)
+                      : (isOutcome ? appColor(0xFF8E8E93) : appColor(0xFF4A4A4E)),
+                  letterSpacing: -0.2,
                 ),
               ),
             ),

@@ -775,7 +775,7 @@ class HerdScreenState extends State<HerdScreen> with AutomaticKeepAliveClientMix
           _buildIconBtnMenu(
             icon: PhosphorIcons.funnel(PhosphorIconsStyle.bold),
             isActive: _breedFilter != 'All',
-            items: _getUniqueBreeds().map((f) => _buildPopupItem(
+            items: [..._getUniqueBreeds(), 'For Sale'].map((f) => _buildPopupItem(
               f,
               f,
               _breedFilter == f,
@@ -881,7 +881,7 @@ class HerdScreenState extends State<HerdScreen> with AutomaticKeepAliveClientMix
           ],
           if (_breedFilter != 'All')
             Text(
-              'Breed: $_breedFilter',
+              _breedFilter == 'For Sale' ? 'For Sale' : 'Breed: $_breedFilter',
               style: TextStyle(
                 color: kLilacDeep,
                 fontSize: 14,
@@ -1296,7 +1296,10 @@ class HerdScreenState extends State<HerdScreen> with AutomaticKeepAliveClientMix
     List<Rabbit> filtered = _archivedList.where((r) {
       if (r.type == RabbitType.pedigree || r.id.startsWith('PED-') || r.id.startsWith('ped_')) return false;
 
-      if (_breedFilter != 'All') {
+      if (_breedFilter == 'For Sale') {
+        // Bunnies tagged "For Sale" (the ones with the orange ribbon)
+        if (r.salePrice == null) return false;
+      } else if (_breedFilter != 'All') {
         final normalizedRabbitBreed = _normalizeBreed(r.breed);
         final normalizedFilter = _normalizeBreed(_breedFilter);
         if (normalizedRabbitBreed.toLowerCase() != normalizedFilter.toLowerCase()) return false;
@@ -1476,7 +1479,10 @@ class HerdScreenState extends State<HerdScreen> with AutomaticKeepAliveClientMix
       if (r.id.startsWith('PED-') || r.id.startsWith('ped_')) return false;
       if (r.status == RabbitStatus.archived || r.isArchived) return false;
 
-      if (_breedFilter != 'All') {
+      if (_breedFilter == 'For Sale') {
+        // Bunnies tagged "For Sale" (the ones with the orange ribbon)
+        if (r.salePrice == null) return false;
+      } else if (_breedFilter != 'All') {
         final normalizedRabbitBreed = _normalizeBreed(r.breed);
         final normalizedFilter = _normalizeBreed(_breedFilter);
         if (normalizedRabbitBreed.toLowerCase() != normalizedFilter.toLowerCase()) return false;

@@ -116,10 +116,13 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> with WidgetsB
     } else if (state == AppLifecycleState.resumed && _wasBackgrounded) {
       _wasBackgrounded = false;
       if (isExternalActivityActive || !mounted) return;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        Navigator.of(context, rootNavigator: true).popUntil((route) => route.isFirst);
-        _onNavTap(0);
+      // Stay exactly where the user left off (same tab, same open page).
+      // Only refresh the data quietly in the background. Recurring tasks that
+      // were ticked on an earlier day are moved to their next date first, so
+      // this no longer needs the app to be closed and reopened.
+      DatabaseService().cleanupCompletedScheduledTasks().catchError((_) {}).whenComplete(() {
+        notifyDataChanged();
+        _taskTabKey.currentState?.refresh();
       });
     }
   }
